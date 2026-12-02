@@ -159,6 +159,9 @@ body.shot nav{position:static}
 .enCurso{background:#FFF3CD;color:#7a5a00;border-radius:8px;padding:6px 10px;font-size:12px;margin:0 0 10px;display:none}
 .modo-local{background:#7a5a00;color:#fff;text-align:center;font-size:12px;padding:4px}
 .oculto{display:none!important}
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:1000;display:flex;align-items:flex-start;justify-content:center;padding:48px 12px;overflow:auto}
+.modal-c{background:#fff;border-radius:10px;max-width:640px;width:100%;padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.25);text-align:left}
+.modal-c .cerrar{float:right}
 .descargar{margin-top:10px}
 
 </style>
@@ -335,6 +338,7 @@ body.shot nav{position:static}
 </main>
 <footer id="pie">Flash de Planta Namiquipa · uso interno</footer>
 
+<div class="modal oculto" id="mSubir"><div class="modal-c"><button class="btn sec cerrar" onclick="PENDIENTE=null;cerrarModalSubir()">✕</button><h3 style="margin:0 0 6px">Subir el Excel RO</h3><div class="prev" id="prevM"></div></div></div>
 <script>
 /* Flash de Planta Namiquipa · v1.0 · 14-nov-26 · César Salido (Unidad Cieneguita) */
 /* =====================================================================
@@ -402,7 +406,7 @@ function leerRO(buf, nombreArchivo) {
     hum: col(H, 'Humedad'), ts: col(H, 'Ton secas'), tph: col(H, 't humedas/h'), meta: col(H, 'Meta dia'), cal: col(H, 'Cal kg/t'),
     cem: col(H, 'Cemento kg/t'), rea: col(H, 'Reactivo kg/t'), au: col(H, 'Ley Au'), ag: col(H, 'Ley Ag'), ozau: col(H, 'Oz-Au'),
     ozag: col(H, 'Oz-Ag'), causa: col(H, 'Causa principal', 'empieza'), com: col(H, 'Comentarios'), aueq: col(H, 'Oz-AuEq'),
-    pau: col(H, 'Au (USD)'), pag: col(H, 'Ag (USD)'),
+    pau: col(H, 'Au (USD)'), pag: col(H, 'Ag (USD)'), prov: col(H, 'Ley provisional', 'empieza'),
   };
   cD.ratio = Math.max(col(H, 'Ratio'), col(Hs, 'Ratio'));
   for (const k of ['fecha', 'ts', 'au', 'ag', 'ozau', 'ozag']) if (cD[k] < 0) throw new Error(`En "BD DEP" falta la columna de ${k}.`);
@@ -414,7 +418,7 @@ function leerRO(buf, nombreArchivo) {
     const txt = k => cD[k] >= 0 && r[cD[k]] != null && String(r[cD[k]]).trim() !== '' ? String(r[cD[k]]).trim() : null;
     dep[f] = { patio: g('patio'), hop: g('hop'), hparo: g('hparo'), th: g('th'), hum: g('hum'), ts: g('ts'), tph: g('tph'), meta: g('meta'),
       cal: g('cal'), cem: g('cem'), rea: g('rea'), au: g('au'), ag: g('ag'), ozau: g('ozau'), ozag: g('ozag'), causa: txt('causa'), com: txt('com'),
-      aueq: g('aueq'), pau: g('pau'), pag: g('pag'), ratio: g('ratio'), ley_prov: amarillo(i, cD.au) || amarillo(i, cD.ag) };
+      aueq: g('aueq'), pau: g('pau'), pag: g('pag'), ratio: g('ratio'), ley_prov: amarillo(i, cD.au) || amarillo(i, cD.ag) || /^s[ií]/i.test(txt('prov') || '') };
     if (!(dep[f].ts > 0)) { dep[f].ley_prov = false; }
   }
 
@@ -655,7 +659,8 @@ function tablero(DATA, opc) {
       options: { scales: { y: { beginAtZero: true, suggestedMax: 20, title: { display: true, text: 'kg/t' } } } } });
     let tp = '<tr><th class="tl">Fecha</th><th>Patio</th><th>h op.</th><th>h paro</th><th>t secas</th><th>vs meta</th><th class="tl">Causa</th><th class="tl">Comentario</th></tr>';
     H.filter(d => d.dep.hop || d.dep.hparo).slice().reverse().forEach(d => { const p = d.dep, prog = !!p.meta, r = prog ? (p.ts || 0) / p.meta : null;
-      tp += `<tr><td>${fF(d.fecha)}</td><td>${p.patio ?? ''}</td><td>${n(p.hop, 1)}</td><td>${n(p.hparo, 1)}</td><td>${n(p.ts)}</td><td>${prog ? `<span class="chip ${sem(r)}">${pc(r, 0)}</span>` : '<span class="chip neu">no prog.</span>'}</td><td class="tl">${p.causa ? esc(p.causa) : (prog && p.hparo ? '<span class="chip warn">sin causa</span>' : '')}</td><td class="tl">${esc(p.com || '')}</td></tr>` });
+      const sinDep = !prog && !(p.ts > 0);
+      tp += `<tr><td>${fF(d.fecha)}</td><td>${p.patio ?? ''}</td><td>${sinDep ? '–' : n(p.hop, 1)}</td><td>${sinDep ? '–' : n(p.hparo, 1)}</td><td>${n(p.ts)}</td><td>${prog ? `<span class="chip ${sem(r)}">${pc(r, 0)}</span>` : '<span class="chip neu">no prog.</span>'}</td><td class="tl">${p.causa ? esc(p.causa) : (prog && p.hparo ? '<span class="chip warn">sin causa</span>' : '')}</td><td class="tl">${esc(p.com || '')}</td></tr>` });
     $('t-paros').innerHTML = tp;
 
     /* ---- MC ---- */
@@ -749,7 +754,7 @@ function calidadDatos(DATA) {
   const ozMes = sum(dias, d => d.mc.ozau);
   if (lst.length) out.push([1, `${lst.length} horas con cabeza de Au fuera de rango suman ${n(ozOut, 2)} oz Au (${pc(ozMes ? ozOut / ozMes : null, 0)} del oro del mes)`, `Horas: ${lst.join(' · ')}. Pueden ser errores de captura y estarían inflando las onzas de oro.`]);
   const prov = dias.filter(d => d.dep.ley_prov);
-  if (prov.length) out.push([1, `${prov.length} días con ley de depósito provisional (celda amarilla en BD DEP)`, `${prov.map(d => fF(d.fecha) + ' (' + d.dep.au + ' / ' + d.dep.ag + ')').join(', ')}. Las oz depositadas de esos días son estimadas hasta recibir laboratorio.`]);
+  if (prov.length) out.push([1, `${prov.length} días con ley de depósito provisional (BD DEP: col. AG = Sí o celda amarilla)`, `${prov.map(d => fF(d.fecha) + ' (' + d.dep.au + ' / ' + d.dep.ag + ')').join(', ')}. Las oz depositadas de esos días son estimadas hasta recibir laboratorio.`]);
   const hum10 = dias.filter(d => d.dep.ts > 0 && d.dep.hum === 0.1);
   if (hum10.length) out.push([2, `${hum10.length} ${hum10.length === 1 ? 'día' : 'días'} con humedad exactamente 10 %`, `${hum10.map(d => fF(d.fecha)).join(', ')}. Parece valor provisional; revisar con laboratorio.`]);
   const baja = dias.filter(d => d.mc.h > 0 && (d.mc.cob_au < 1 || d.mc.cob_ag < 1));
@@ -825,8 +830,12 @@ function zonaArchivo(drop, input) {
   input.onchange = () => { if (input.files[0]) procesarArchivo(input.files[0]); input.value = ''; };
 }
 let PENDIENTE = null;
+/* vista previa de "Subir RO" encima del tablero (antes caía en la pestaña Admin oculta) */
+function abrirModalSubir() { $('prev').innerHTML = ''; $('prevM').innerHTML = ''; $('mSubir').classList.remove('oculto'); return $('prevM'); }
+function cerrarModalSubir() { $('mSubir').classList.add('oculto'); $('prevM').innerHTML = ''; }
 async function procesarArchivo(file) {
-  const destino = $('main').classList.contains('oculto') ? $('pMsg') : $('prev');
+  const enTablero = !$('main').classList.contains('oculto');
+  const destino = !enTablero ? $('pMsg') : (location.hash === '#admin' ? $('prev') : abrirModalSubir());
   const aviso = (t, mal) => { if (destino === $('pMsg')) pMsg(t, mal); else destino.innerHTML = `<div class="aviso ${mal ? '' : 'b'}"><b>${esc(t)}</b></div>`; };
   if (!/\.xls[xm]$/i.test(file.name)) { aviso('El archivo debe ser el Excel RO (.xlsx).', true); return; }
   aviso('Leyendo ' + file.name + '…');
@@ -834,7 +843,7 @@ async function procesarArchivo(file) {
   try { res = leerRO(new Uint8Array(await file.arrayBuffer()), file.name); }
   catch (e) { console.error(e); aviso('No se pudo leer el archivo: ' + e.message, true); return; }
   PENDIENTE = res.DATA;
-  if (LOCAL) { mostrarTablero(res.DATA, null); return; }
+  if (LOCAL) { cerrarModalSubir(); mostrarTablero(res.DATA, null); return; }
   if (!puede('planta_subir')) { aviso('Tu cuenta no tiene permiso para subir el RO.', true); return; }
   const D = res.DATA, P = D.params;
   const T = { ts: sum(D.dias, d => d.dep.ts), au: sum(D.dias, d => d.mc.ozau), ag: sum(D.dias, d => d.mc.ozag) };
@@ -852,7 +861,7 @@ async function procesarArchivo(file) {
     ${advertencia}${avisos}
     <div class="form-linea" style="margin-top:10px"><button class="btn ok" id="bGuardar">Guardar ${fP(P.periodo)}</button><button class="btn sec" id="bCancelar">Cancelar</button></div><div class="msg" id="gMsg"></div></div>`;
   if (destino === $('pMsg')) { $('pAcc').innerHTML = html; pMsg(''); } else destino.innerHTML = html;
-  $('bCancelar').onclick = () => { PENDIENTE = null; if (destino === $('pMsg')) $('pAcc').innerHTML = ''; else destino.innerHTML = ''; };
+  $('bCancelar').onclick = () => { PENDIENTE = null; if (destino === $('pMsg')) $('pAcc').innerHTML = ''; else destino.innerHTML = ''; if (destino === $('prevM')) cerrarModalSubir(); };
   $('bGuardar').onclick = () => guardar(ult ? ult.fecha : null);
 }
 async function guardar(corte) {
